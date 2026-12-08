@@ -76,6 +76,19 @@ td{padding:10px; border-bottom:1px solid var(--line); vertical-align:top;}
 .req textarea{width:100%; margin:10px 0; padding:8px 10px; border:1px solid var(--line); border-radius:8px; font-family:'Inter',sans-serif; font-size:13.5px; resize:vertical;}
 .loading{color:var(--slate-soft); font-size:14px; padding:20px 0;}
 .msg{margin:12px 0;}
+.plan{margin:6px 0 16px;}
+.plan .dayplan{border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:12px; background:var(--paper);}
+.plan h3{font-size:14.5px; margin-bottom:4px; color:var(--brand-deep);}
+.plan .hint{font-size:12.5px; color:var(--slate-soft); margin-bottom:10px;}
+.prow{display:grid; grid-template-columns:24px 1fr 1fr; gap:8px; align-items:start; margin-bottom:8px;}
+.prow .n{font-weight:700; color:var(--brand); padding-top:9px; font-size:13px;}
+.prow input{width:100%; padding:9px 10px; border:1px solid var(--line); border-radius:8px; font-family:'Inter',sans-serif; font-size:13.5px;}
+.phead{display:grid; grid-template-columns:24px 1fr 1fr; gap:8px; margin:4px 0 6px; font-size:12.5px; font-weight:700; color:var(--brand-deep);}
+.phead small{display:block; font-weight:400; color:var(--slate-soft); font-size:11.5px;}
+.plantxt{font-size:13px; color:var(--slate); margin-top:6px; line-height:1.5;}
+.plantxt ol{margin:2px 0 6px 18px;}
+.plantxt em{color:var(--slate-soft); font-style:normal;}
+@media(max-width:560px){ .phead{display:none;} .prow{grid-template-columns:20px 1fr;} .prow input:last-child{grid-column:2;} }
 @media(max-width:560px){ .nav{padding:0 14px;} .wrap{padding:0 14px;} table{font-size:12.5px;} }
 </style>
 </head>
@@ -200,7 +213,7 @@ function writeWfhCache(data){
 }
 function clearWfhCache(){ try{ localStorage.removeItem(wfhCacheKey()); }catch(e){} }
 function userIsTyping(){
-  return !!document.querySelector('#panel-apply input:checked, #panel-team textarea:not(:placeholder-shown)');
+  return !!document.querySelector('#panel-apply input:checked, #panel-apply .prow input, #panel-team textarea:not(:placeholder-shown)');
 }
 let SHOWED_CACHE = false;
 async function refresh(){
@@ -313,6 +326,7 @@ function renderApply(){
   el.innerHTML = '<div class="card"><h2>Apply for the ' + when + '</h2>' +
     '<div class="sub">Week of <strong>' + escH(weekLabel(w.weekStart)) + '</strong>. Choose one or two days. Monday and Friday are office days. Your line manager will approve it.</div>' +
     '<div class="daypick" id="daypick">' + DAYKEYS.map(k=>'<label class="dayopt' + (HOLK(w.weekStart).indexOf(k)!==-1 ? ' off' : '') + '" id="opt-' + k + '"><input type="checkbox" value="' + k + '" onchange="onPick()"' + (HOLK(w.weekStart).indexOf(k)!==-1 ? ' disabled' : '') + '><span>' + DAYLONG[k] + '<small>' + (HOLK(w.weekStart).indexOf(k)!==-1 ? 'Closed' : escH(shortDate(addDays(w.weekStart,DAYOFF[k])))) + '</small></span></label>').join('') + '</div>' +
+    '<div class="plan" id="planBox"></div>' +
     '<div id="applyMsg"></div>' +
     '<button class="btn" id="submitBtn" onclick="submitApply()" disabled>Submit request</button></div>';
 }
@@ -327,16 +341,44 @@ function onPick(){
     const block = isHol || (!inp.checked && p.length>=2);
     inp.disabled = block; $('opt-'+k).classList.toggle('off', block);
   });
-  $('submitBtn').disabled = !(p.length>=1 && p.length<=2);
+  renderPlan(p);
+  updateSubmit();
+}
+/* ---------- daily work plan: at least 3 tasks, each with a deliverable, for every chosen day ---------- */
+const PLAN_MIN = 3, PLAN_MAX = 10;
+let PLAN = {};   /* { Tue:[{t,d}], ... } kept while the person types */
+function renderPlan(p){
+  const box = $('planBox'); if(!box) return;
+  p.forEach(k=>{ if(!PLAN[k]) PLAN[k] = [{t:'',d:''},{t:'',d:''},{t:'',d:''}]; });
+  const w = DATA.window.weekStart;
+  box.innerHTML = p.length ? '<div class="sub" style="margin-bottom:10px;">For each day, list at least <strong>three</strong> tasks. Each task needs an activity and an expected deliverable (maximum 300 characters each). Your line manager will use this to follow up on your day. Only you and your line manager can see it.</div>' +
+    p.map(k=>'<div class="dayplan" id="plan-' + k + '"><h3>' + escH(DAYLONG[k]) + ' ' + escH(shortDate(addDays(w,DAYOFF[k]))) + '</h3><div class="hint">For each task, write what you will work on, and what you will have finished or produced by the end of the day.</div>' +
+      '<div class="phead"><span></span><span>Task or activity<small>What you will work on</small></span><span>Expected deliverable or output<small>What you will have produced by end of day</small></span></div>' +
+      PLAN[k].map((it,i)=>'<div class="prow"><span class="n">' + (i+1) + '</span><input type="text" maxlength="300" placeholder="e.g. Draft section 3 of the report" value="' + escH(it.t) + '" oninput="planEdit(\'' + k + '\',' + i + ',\'t\',this.value)"><input type="text" maxlength="300" placeholder="e.g. Section 3 sent to my manager" value="' + escH(it.d) + '" oninput="planEdit(\'' + k + '\',' + i + ',\'d\',this.value)"></div>').join('') +
+      (PLAN[k].length<PLAN_MAX ? '<button type="button" class="btn ghost small" onclick="planAdd(\'' + k + '\')">+ Add another task</button>' : '') +
+      '</div>').join('') : '';
+}
+function planEdit(k,i,f,v){ PLAN[k][i][f]=v; updateSubmit(); }
+function planAdd(k){ if(PLAN[k].length<PLAN_MAX){ PLAN[k].push({t:'',d:''}); renderPlan(picked()); updateSubmit(); } }
+function planDone(k){ return (PLAN[k]||[]).filter(it=>it.t.trim() && it.d.trim()).length; }
+function planHalf(k){ return (PLAN[k]||[]).some(it=>!!it.t.trim() !== !!it.d.trim()); }
+function planOk(p){ return p.every(k=>planDone(k)>=PLAN_MIN && !planHalf(k)); }
+function updateSubmit(){ const p=picked(), b=$('submitBtn'); if(b) b.disabled = !(p.length>=1 && p.length<=2 && planOk(p)); }
+function planPayload(days){ const o={}; days.forEach(k=>{ o[k]=(PLAN[k]||[]).filter(it=>it.t.trim()||it.d.trim()).map(it=>({t:it.t.trim(), d:it.d.trim()})); }); return o; }
+function planHtml(r){
+  const parts = (r.days||[]).filter(k=>r.plan && r.plan[k] && r.plan[k].length).map(k=>
+    '<div><strong>' + escH(DAYLONG[k]) + '</strong><ol>' + r.plan[k].map(it=>'<li>' + escH(it.t) + '<br><em>Deliverable:</em> ' + escH(it.d) + '</li>').join('') + '</ol></div>');
+  return parts.length ? '<div class="plantxt">' + parts.join('') + '</div>' : '';
 }
 let SUBMITTING = false;
 async function submitApply(){
   if(SUBMITTING) return;
   const days = picked(); const ws = DATA.window.weekStart;
   if(days.length<1 || days.length>2) return setMsg('err','Please choose one or two days.');
+  if(!planOk(days)) return setMsg('err','Please list at least three tasks, each with an expected deliverable, for every day.');
   SUBMITTING = true;
   const btn = $('submitBtn'); btn.disabled = true; btn.textContent = 'Submitting...'; setMsg('', '');
-  const payload = { action:'wfhApply', email:user.email, hash:user.hash, weekStart:ws, days:days };
+  const payload = { action:'wfhApply', email:user.email, hash:user.hash, weekStart:ws, days:days, plan:planPayload(days) };
   try{
     const res = await fetch(SCRIPT_URL,{ method:'POST', headers:{'Content-Type':'text/plain'}, body:JSON.stringify(payload) });
     const out = await res.json().catch(()=>null);
@@ -344,7 +386,7 @@ async function submitApply(){
       /* Show the result straight away from what we just sent, then confirm with the server in the background. */
       const okText = 'Request submitted. Your manager has been told and you will get a confirmation email.';
       try{
-        DATA.mine.unshift({ wfhId: out.wfhId || ('NEW-' + Date.now()), timestamp: new Date().toISOString(), name: DATA.me.name, email: user.email, department: DATA.me.department, managerEmail:'', weekStart: ws, days: days, status:'Pending', managerNote:'', decidedAt:'' });
+        DATA.mine.unshift({ wfhId: out.wfhId || ('NEW-' + Date.now()), timestamp: new Date().toISOString(), name: DATA.me.name, email: user.email, department: DATA.me.department, managerEmail:'', weekStart: ws, days: days, status:'Pending', managerNote:'', decidedAt:'', plan:planPayload(days) }); PLAN = {};
         renderAll(); setMsg('ok', okText);
       }catch(e2){ await refresh(); setMsg('ok', okText); }
       refresh().then(()=>{ const m=$('applyMsg'); if(m && !m.textContent.trim()) setMsg('ok', okText); });
@@ -373,7 +415,7 @@ function renderMine(){
   if(!DATA.me.eligible && !rows.length){ $('mineBody').innerHTML=''; return; }
   $('mineBody').innerHTML = '<div class="card"><h2>My requests</h2>' + (rows.length ?
     '<table><tr><th>Week</th><th>Days</th><th>Status</th><th>Note</th><th></th></tr>' + rows.map(r=>
-      '<tr><td>' + escH(weekLabel(r.weekStart)) + '</td><td>' + escH(r.days.map(k=>DAYLONG[k]).join(', ')) + '</td><td><span class="badge b-' + escH(r.status) + '">' + escH(r.status) + '</span></td><td>' + escH(r.managerNote||'') + '</td><td>' +
+      '<tr><td>' + escH(weekLabel(r.weekStart)) + '</td><td>' + escH(r.days.map(k=>DAYLONG[k]).join(', ')) + planHtml(r) + '</td><td><span class="badge b-' + escH(r.status) + '">' + escH(r.status) + '</span></td><td>' + escH(r.managerNote||'') + '</td><td>' +
       (canCancel(r) ? '<button class="btn ghost small" onclick="cancelReq(\'' + escH(r.wfhId) + '\', this)">Cancel</button>' : '') + '</td></tr>').join('') + '</table>'
     : '<div class="sub">You have not sent any requests yet.</div>') + '<div id="mineMsg"></div></div>';
 }
@@ -397,7 +439,7 @@ function renderTeam(){
   let html = '<div class="card"><h2>Waiting for your decision</h2>';
   html += pend.length ? pend.map(r=>
     '<div class="req" id="req-' + escH(r.wfhId) + '"><div class="top"><div><strong>' + escH(r.name) + '</strong> <span class="sub">' + escH(r.department) + '</span></div><div>Week of ' + escH(weekLabel(r.weekStart)) + '</div></div>' +
-    '<div style="margin-top:6px; font-size:14px;">' + escH(r.days.map(k=>dayDate(r.weekStart,k)).join(', ')) + '</div>' +
+    '<div style="margin-top:6px; font-size:14px;">' + escH(r.days.map(k=>dayDate(r.weekStart,k)).join(', ')) + '</div>' + planHtml(r) +
     '<textarea rows="2" maxlength="500" placeholder="Optional note to ' + escH(r.name.split(' ')[0]) + '" id="note-' + escH(r.wfhId) + '"></textarea>' +
     '<button class="btn small" onclick="decide(\'' + escH(r.wfhId) + '\',\'Approved\',this)">Approve</button> ' +
     '<button class="btn red small" onclick="decide(\'' + escH(r.wfhId) + '\',\'Declined\',this)">Decline</button><div class="msg" id="rmsg-' + escH(r.wfhId) + '"></div></div>').join('')
@@ -405,7 +447,7 @@ function renderTeam(){
   html += '</div>';
   if(rest.length){
     html += '<div class="card"><h2>Earlier requests</h2><table><tr><th>Name</th><th>Week</th><th>Days</th><th>Status</th></tr>' + rest.map(r=>
-      '<tr><td>' + escH(r.name) + '</td><td>' + escH(weekLabel(r.weekStart)) + '</td><td>' + escH(r.days.map(k=>DAYLONG[k]).join(', ')) + '</td><td><span class="badge b-' + escH(r.status) + '">' + escH(r.status) + '</span></td></tr>').join('') + '</table></div>';
+      '<tr><td>' + escH(r.name) + '</td><td>' + escH(weekLabel(r.weekStart)) + '</td><td>' + escH(r.days.map(k=>DAYLONG[k]).join(', ')) + planHtml(r) + '</td><td><span class="badge b-' + escH(r.status) + '">' + escH(r.status) + '</span></td></tr>').join('') + '</table></div>';
   }
   $('teamBody').innerHTML = html;
 }
