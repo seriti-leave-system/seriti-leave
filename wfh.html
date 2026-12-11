@@ -324,7 +324,7 @@ function renderApply(){
     return;
   }
   el.innerHTML = '<div class="card"><h2>Apply for the ' + when + '</h2>' +
-    '<div class="sub">Week of <strong>' + escH(weekLabel(w.weekStart)) + '</strong>. Choose one or two days. Monday and Friday are office days. Your line manager will approve it.</div>' +
+    '<div class="sub">Week of <strong>' + escH(weekLabel(w.weekStart)) + '</strong>. Choose one or two days. Monday and Friday are office days, and work from home is closed on public holidays and on the day before one. Your line manager will approve it.</div>' +
     '<div class="daypick" id="daypick">' + DAYKEYS.map(k=>'<label class="dayopt' + (HOLK(w.weekStart).indexOf(k)!==-1 ? ' off' : '') + '" id="opt-' + k + '"><input type="checkbox" value="' + k + '" onchange="onPick()"' + (HOLK(w.weekStart).indexOf(k)!==-1 ? ' disabled' : '') + '><span>' + DAYLONG[k] + '<small>' + (HOLK(w.weekStart).indexOf(k)!==-1 ? 'Closed' : escH(shortDate(addDays(w.weekStart,DAYOFF[k])))) + '</small></span></label>').join('') + '</div>' +
     '<div class="plan" id="planBox"></div>' +
     '<div id="applyMsg"></div>' +
